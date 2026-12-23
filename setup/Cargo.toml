@@ -1,0 +1,10 @@
+[package]
+name = "setup"
+version = "1.0.0"
+edition = "2021"
+description = "Points a Telegram bot at the wishlist Mini App"
+publish = false
+
+[dependencies]
+serde_json = "1"
+ureq = { version = "2", features = ["json"] }
