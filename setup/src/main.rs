@@ -47,7 +47,11 @@ fn read(method: &str, reply: Result<ureq::Response, ureq::Error>) -> Result<Valu
 fn run() -> Result<(), String> {
     let token = match std::env::var("WISHLIST_BOT_TOKEN") {
         Ok(t) => t,
-        Err(_) => rpassword::prompt_password("Вставь токен от @BotFather (его не будет видно) и нажми Enter\nPaste the bot token (it stays hidden) and press Enter: ").map_err(|e| e.to_string())?,
+        Err(_) => {
+            // println handles Cyrillic in any Windows console, the prompt of rpassword does not.
+            println!("Вставь токен от @BotFather (его не будет видно) и нажми Enter\nPaste the bot token (it stays hidden) and press Enter");
+            rpassword::prompt_password("> ").map_err(|e| e.to_string())?
+        }
     };
     let token = token.trim();
     // Anything else must not end up in a URL.
