@@ -136,3 +136,7 @@ pub const PHOTO_CHANGE: Text = ["Заменить фото", "Change photo", "З
 pub const PHOTO_REMOVE: Text = ["Убрать фото", "Remove photo", "Прибрати фото"];
 pub const PHOTO_FAILED: Text = ["Не получилось открыть фото, попробуй другое", "Could not open the photo, try another one", "Не вдалося відкрити фото, спробуй інше"];
 pub const CURRENCY: Text = ["Основная валюта", "Main currency", "Основна валюта"];
+pub const GROUP_ADD: Text = ["Создать или вступить", "Create or join", "Створити або приєднатися"];
+pub const PASTE_INVITE: Text = ["Есть приглашение? Вставь его сюда", "Have an invite? Paste it here", "Маєш запрошення? Встав його сюди"];
+pub const OR_NEW: Text = ["Или создай новый список", "Or create a new list", "Або створи новий список"];
+pub const BAD_INVITE: Text = ["Это не похоже на приглашение, скопируй сообщение целиком", "This is not an invite, copy the whole message", "Це не схоже на запрошення, скопіюй повідомлення повністю"];

@@ -63,6 +63,15 @@ impl Group {
         (!group.name.is_empty()).then_some(group)
     }
 
+    /// Finds an invite in pasted text: a bot link, a page link, or a whole message around them.
+    pub fn from_text(text: &str) -> Option<Self> {
+        ["startapp=g", "#g=", "&g="].iter().find_map(|mark| {
+            let rest = text.split_once(mark)?.1;
+            let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_')).unwrap_or(rest.len());
+            Self::from_invite(&rest[..end])
+        })
+    }
+
     /// What relays index the records by. The secret cannot be derived from it.
     pub fn topic(&self) -> String {
         hex(&hash(&[b"wishlist topic", &self.secret]))
@@ -205,6 +214,21 @@ mod tests {
         assert_eq!(Group::from_invite(&code), Some(g));
         assert!(Group::from_invite("abc").is_none() && Group::from_invite("%").is_none());
         assert!(Group::new([1; 16], &"ї".repeat(99)).invite().len() + 1 < 512, "Telegram start parameter limit");
+    }
+
+    #[test]
+    fn invite_from_pasted_text() {
+        let g = Group::new([7; 16], "Мы");
+        let code = g.invite();
+        for text in [
+            format!("https://t.me/some_bot?startapp=g{code}"),
+            format!("https://t.me/some_bot?startapp=g{code}\nДавай вести вишлист вместе"),
+            format!("Макс: https://a.github.io/x/#g={code} !"),
+        ] {
+            assert_eq!(Group::from_text(&text).as_ref(), Some(&g), "{text}");
+        }
+        assert!(Group::from_text("https://www.x-kom.pl/p/1.html").is_none());
+        assert!(Group::from_text("startapp=g").is_none());
     }
 
     #[test]

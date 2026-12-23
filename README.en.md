@@ -43,8 +43,8 @@ Media Expert, Ceneo, Fnac, Darty and Boulanger block automated reading. For thei
 
 ## 💛 A wishlist for two
 
-1. Open **Together → Create a shared wishlist**.
-2. Press **Invite** and send the link to your partner.
+1. Open **Together → Create or join**.
+2. Press **Invite** and send the link to your partner. If it does not open in Telegram, they can paste it in the app: **Together → Create or join**.
 3. Everyone has a colour, so it is clear who wants what and for how much. Press **I'll give it** on your partner's wish: they are not shown the reservation.
 
 Reservations are hidden in the interface, not protected: a technical person could read them. The same link works for friends or family. Members cannot be removed, create a new list instead.

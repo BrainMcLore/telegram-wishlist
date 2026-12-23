@@ -89,6 +89,7 @@ pub enum Msg {
     Share,
     NewGroup,
     GroupName(String),
+    PasteInvite(String),
     MyName(String),
     Join,
     OpenGroup(Option<String>),
@@ -651,6 +652,21 @@ impl Component for App {
                 self.sheet = Sheet::Group;
             }
             Msg::GroupName(v) => self.group_name = v,
+            Msg::PasteInvite(text) => {
+                let Some(group) = Group::from_text(&text) else {
+                    if !text.trim().is_empty() {
+                        self.say(ctx, self.t(tr::BAD_INVITE).into());
+                    }
+                    return true;
+                };
+                let topic = group.topic();
+                if self.groups.iter().any(|g| g.topic() == topic) {
+                    self.sheet = Sheet::Closed;
+                    ctx.link().send_message(Msg::OpenGroup(Some(topic)));
+                } else {
+                    self.invite = Some(group);
+                }
+            }
             Msg::MyName(v) => self.settings.name = v.chars().take(40).collect(),
             Msg::Join => {
                 if self.settings.name.trim().is_empty() || !self.loaded {
@@ -826,7 +842,7 @@ impl Component for App {
                 { for list.iter().map(|i| self.view_item(ctx, i)) }
             </main>
             <footer><button class="primary" disabled={!self.loaded} onclick={ let groups = self.tab == Tab::Groups; link.callback(move |_| if groups { Msg::NewGroup } else { Msg::Add }) }>
-                { self.t(if self.tab == Tab::Groups { tr::NEW_GROUP } else { tr::ADD }) }
+                { self.t(if self.tab == Tab::Groups { tr::GROUP_ADD } else { tr::ADD }) }
             </button></footer>
             { self.view_sheet(ctx) }
             { self.view_toast() }
@@ -1032,6 +1048,8 @@ impl App {
                 if let Some(g) = &self.invite {
                     <p class="title">{ &g.name }</p>
                 } else {
+                    <label>{ self.t(tr::PASTE_INVITE) }<input type="text" autocomplete="off" placeholder="https://t.me/…" oninput={text(Msg::PasteInvite)} /></label>
+                    <h3 class="or">{ self.t(tr::OR_NEW) }</h3>
                     <label>{ self.t(tr::GROUP_NAME) }<input type="text" maxlength="40" value={self.group_name.clone()} oninput={text(Msg::GroupName)} /></label>
                 }
                 <label>{ self.t(tr::MY_NAME) }<input type="text" maxlength="40" value={self.settings.name.clone()} oninput={text(Msg::MyName)} /></label>
@@ -1047,7 +1065,7 @@ impl App {
             Sheet::Search => (tr::ADD, self.view_search(ctx)),
             Sheet::Form => (if self.draft.id == 0 { tr::ADD } else { tr::EDIT }, self.view_form(ctx)),
             Sheet::Settings => (tr::SETTINGS, self.view_settings(ctx)),
-            Sheet::Group => (if self.invite.is_some() { tr::JOIN } else { tr::NEW_GROUP }, self.view_join(ctx)),
+            Sheet::Group => (if self.invite.is_some() { tr::JOIN } else { tr::GROUPS }, self.view_join(ctx)),
         };
         html! {
             <div class="shade" onclick={ctx.link().callback(|_| Msg::Close)}>
