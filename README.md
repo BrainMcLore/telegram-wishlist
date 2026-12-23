@@ -5,11 +5,11 @@
   <p>Без сервера · Без рекламы · Без регистрации</p>
   <p>
     <a href="https://brainmclore.github.io/telegram-wishlist/"><img src="https://img.shields.io/badge/Mini%20App-GitHub%20Pages-f4c93f?style=flat-square" alt="GitHub Pages"></a>
-    <img src="https://img.shields.io/badge/Telegram-Mini%20App-26A5E4?style=flat-square" alt="Telegram Mini App">
+    <a href="https://t.me/W1shl1st1bot"><img src="https://img.shields.io/badge/Telegram-%40W1shl1st1bot-26A5E4?style=flat-square" alt="Telegram: @W1shl1st1bot"></a>
     <img src="https://img.shields.io/badge/Rust-WebAssembly-ce7b4f?style=flat-square" alt="Rust, WebAssembly">
     <img src="https://img.shields.io/badge/languages-RU%20%C2%B7%20EN%20%C2%B7%20UK-5865F2?style=flat-square" alt="RU / EN / UK">
   </p>
-  <p><a href="https://brainmclore.github.io/telegram-wishlist/"><strong>🎁 Открыть вишлист</strong></a> · <a href="CHANGELOG.md">📋 Что нового</a> · <a href="https://donatello.to/loxire">🧡 Поддержать проект</a></p>
+  <p><a href="https://t.me/W1shl1st1bot"><strong>🎁 Открыть в Telegram</strong></a> · <a href="https://brainmclore.github.io/telegram-wishlist/">🌐 В браузере</a> · <a href="CHANGELOG.md">📋 Что нового</a> · <a href="https://donatello.to/loxire">🧡 Поддержать проект</a></p>
 </div>
 
 ---
