@@ -18,7 +18,7 @@
 
 A Telegram Mini App: save wishes, find prices and keep a shared wishlist with your partner. It is written in Rust and runs as a plain page on GitHub Pages, so there is no hosting to pay for.
 
-<p align="center"><img src="docs/list.jpg" alt="Wishlist with prices" width="300"> <img src="docs/group.jpg" alt="A shared wishlist for two, each with their own colour" width="300"></p>
+<p align="center"><img src="docs/list.png" alt="Wishlist with prices" width="300"> <img src="docs/group.jpg" alt="A shared wishlist for two, each with their own colour" width="300"></p>
 
 ## 🎁 Features
 
