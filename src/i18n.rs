@@ -135,3 +135,4 @@ pub const PHOTO: Text = ["Добавить фото", "Add a photo", "Додат
 pub const PHOTO_CHANGE: Text = ["Заменить фото", "Change photo", "Замінити фото"];
 pub const PHOTO_REMOVE: Text = ["Убрать фото", "Remove photo", "Прибрати фото"];
 pub const PHOTO_FAILED: Text = ["Не получилось открыть фото, попробуй другое", "Could not open the photo, try another one", "Не вдалося відкрити фото, спробуй інше"];
+pub const CURRENCY: Text = ["Основная валюта", "Main currency", "Основна валюта"];

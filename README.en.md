@@ -26,7 +26,7 @@ A Telegram Mini App: save wishes, find prices and keep a shared wishlist with yo
 - Or fill it in by hand: your own link, price and a photo from the gallery.
 - Search by name in shops of Poland, France, Portugal, Spain, Germany and Ukraine.
 - Target price and history: see how far the price fell and when to buy.
-- One total at the ECB rate. The ECB does not publish the hryvnia, so it is counted separately.
+- A main currency of your choice: złoty, dollar, hryvnia or euro. The tag shows the shop price, with the converted one next to it at the [Frankfurter](https://frankfurter.dev) rate.
 - A shared wishlist for couples: see who wants what and secretly reserve a gift.
 - Send the list as a link, even to people without Telegram.
 

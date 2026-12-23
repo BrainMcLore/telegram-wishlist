@@ -24,6 +24,8 @@ const POLL: i32 = 15_000;
 struct Settings {
     lang: String,
     country: String,
+    /// Empty until chosen: then it follows the country.
+    currency: String,
     key: String,
     /// Shown to the members of groups.
     name: String,
@@ -81,6 +83,7 @@ pub enum Msg {
     Refreshed(u64, Result<Page, Fail>),
     RefreshEnd,
     Country(String),
+    Currency(String),
     Lang(String),
     Key(String),
     Share,
@@ -188,6 +191,25 @@ impl App {
 
     fn country(&self) -> &'static shops::Country {
         shops::country(&self.settings.country)
+    }
+
+    fn currency(&self) -> &str {
+        let chosen = self.settings.currency.as_str();
+        if money::MAIN.contains(&chosen) { chosen } else { self.country().currency }
+    }
+
+    /// The same price in the main currency, when it differs.
+    fn about(&self, price: f64, currency: &str) -> Html {
+        match money::about(price, currency, self.currency(), &self.rates) {
+            Some(text) => html! { <span class="about">{ text }</span> },
+            None => html! {},
+        }
+    }
+
+    /// The price as a punched shop tag, in the currency of the shop.
+    fn price_tag(&self, i: &Item, quiet: bool) -> Html {
+        let Some(p) = i.price else { return html! {} };
+        html! { <><span class={classes!("tag", quiet.then_some("quiet"))}>{ money::format(p, &i.currency) }</span>{ self.about(p, &i.currency) }</> }
     }
 
     fn say(&mut self, ctx: &Context<Self>, text: String) {
@@ -298,7 +320,7 @@ impl Component for App {
         ctx.link().send_future(async { Msg::Rates(net::rates().await) });
         let lang = tr::LANGS[tr::index(&tg::language())].to_string();
         Self {
-            settings: Settings { lang, country: "PL".into(), key: String::new(), name: tg::first_name() },
+            settings: Settings { lang, country: "PL".into(), currency: String::new(), key: String::new(), name: tg::first_name() },
             items: Vec::new(),
             loaded: false,
             rates: BTreeMap::new(),
@@ -603,6 +625,10 @@ impl Component for App {
                 self.settings.country = c;
                 self.write_settings(ctx);
             }
+            Msg::Currency(c) => {
+                self.settings.currency = c;
+                self.write_settings(ctx);
+            }
             Msg::Lang(l) => {
                 self.settings.lang = l;
                 self.write_settings(ctx);
@@ -747,7 +773,7 @@ impl Component for App {
         let show_done = self.tab == Tab::Done;
         let list: Vec<_> = self.items.iter().filter(|i| self.tab != Tab::Groups && i.done == show_done).collect();
         let wanted = self.items.iter().filter(|i| !i.done);
-        let total = money::total(wanted.clone().filter_map(|i| Some((i.price?, i.currency.as_str()))), self.country().currency, &self.rates);
+        let total = money::total(wanted.clone().filter_map(|i| Some((i.price?, i.currency.as_str()))), self.currency(), &self.rates);
         let tab = |tab: Tab, name: Text| {
             let count = match tab {
                 Tab::Groups => self.groups.len(),
@@ -772,7 +798,7 @@ impl Component for App {
                     </button>
                 </div>
                 <p class="left">{ self.t(tr::LEFT) }</p>
-                <p class="total">{ if self.loaded { total } else { "…".into() } }</p>
+                <div class="sum"><p class="total">{ if self.loaded { total } else { "…".into() } }</p>{ self.view_currencies(ctx) }</div>
             </header>
             <nav>
                 { tab(Tab::Want, tr::WANT) }
@@ -818,12 +844,6 @@ fn blank_tag() -> Html {
     html! { <svg class="blank" viewBox="0 0 96 64" aria-hidden="true"><path d="M2 14c10-14 22-8 28 14" /><path class="paper" d="M34 14h52a6 6 0 0 1 6 6v32a6 6 0 0 1-6 6H34L20 44V28z" /><circle cx="33" cy="36" r="4" /></svg> }
 }
 
-/// The price as a punched shop tag.
-fn price_tag(i: &Item, quiet: bool) -> Html {
-    let Some(p) = i.price else { return html! {} };
-    html! { <span class={classes!("tag", quiet.then_some("quiet"))}>{ money::format(p, &i.currency) }</span> }
-}
-
 fn heart() -> Html {
     icon("M12 20s-7.500-4.600-7.500-10A4.200 4.200 0 0 1 12 7.400 4.200 4.200 0 0 1 19.500 10c0 5.400-7.500 10-7.500 10z")
 }
@@ -847,7 +867,7 @@ impl App {
                     <div class="info">
                         <h3>if i.favourite { { heart() } }{ &i.title }</h3>
                         if i.price.is_some() {
-                            <p class="price">{ price_tag(i, i.done) }
+                            <p class="price">{ self.price_tag(i, i.done) }
                                 if let Some(c) = i.change() {
                                     <span class={if c < 0 { "down" } else { "up" }}>{ format!("{}{}%, {} {}", if c < 0 { "−" } else { "+" }, c.abs(), self.t(tr::WAS), money::format(i.history[0].1, &i.currency)) }</span>
                                 }
@@ -878,7 +898,7 @@ impl App {
                         <div class="body">
                             { picture("", &i.title) }
                             <div class="info"><h3>if i.favourite { { heart() } }{ &i.title }</h3>
-                                if i.price.is_some() { <p class="price">{ price_tag(i, false) }</p> }
+                                if i.price.is_some() { <p class="price">{ self.price_tag(i, false) }</p> }
                                 if !i.note.is_empty() { <p class="note">{ &i.note }</p> }
                             </div>
                         </div>
@@ -946,7 +966,7 @@ impl App {
                 }}
                 { for people.iter().filter(|m| who.is_none_or(|w| *w == m.id)).map(|m| {
                     let own = m.id == me;
-                    let sum = money::total(m.items.iter().filter_map(|i| Some((i.price?, i.currency.as_str()))), self.country().currency, &self.rates);
+                    let sum = money::total(m.items.iter().filter_map(|i| Some((i.price?, i.currency.as_str()))), self.currency(), &self.rates);
                     html! {
                         <section key={m.id.clone()} class={classes!("member", colour(m))}>
                             <div class="owner">
@@ -987,7 +1007,7 @@ impl App {
                     { picture(&i.image, &i.title) }
                     <div class="info">
                         <h3>if i.favourite { { heart() } }{ &i.title }</h3>
-                        if i.price.is_some() { <p class="price">{ price_tag(i, mine || !others.is_empty()) }</p> }
+                        if i.price.is_some() { <p class="price">{ self.price_tag(i, mine || !others.is_empty()) }</p> }
                         if mine { <p class="hit">{ self.t(tr::YOU_GIVE) }</p> }
                         if !others.is_empty() { <p class="note">{ format!("{} {others}", self.t(tr::GIVES)) }</p> }
                         if !i.note.is_empty() { <p class="note">{ &i.note }</p> }
@@ -1041,6 +1061,15 @@ impl App {
         }
     }
 
+    fn view_currencies(&self, ctx: &Context<Self>) -> Html {
+        let choose = ctx.link().callback(|e: Event| Msg::Currency(e.target_unchecked_into::<HtmlSelectElement>().value()));
+        html! {
+            <select aria-label={self.t(tr::CURRENCY)} title={self.t(tr::CURRENCY)} onchange={choose}>
+                { for money::MAIN.iter().map(|c| html! { <option value={*c} selected={*c == self.currency()}>{ format!("{} {c}", money::symbol(c)) }</option> }) }
+            </select>
+        }
+    }
+
     fn view_countries(&self, ctx: &Context<Self>) -> Html {
         let choose = ctx.link().callback(|e: Event| Msg::Country(e.target_unchecked_into::<HtmlSelectElement>().value()));
         html! {
@@ -1070,7 +1099,7 @@ impl App {
                     <li><button onclick={link.callback(move |_| Msg::Pick(n))}>
                         { picture(&o.image, &o.title) }
                         <span class="info"><span class="name">{ &o.title }</span><span class="shop">{ &o.shop }</span></span>
-                        <b>{ money::format(o.price, &o.currency) }</b>
+                        <b>{ money::format(o.price, &o.currency) }{ self.about(o.price, &o.currency) }</b>
                     </button></li>
                 })}</ul>
             }
@@ -1137,6 +1166,7 @@ impl App {
         html! {
             <form onsubmit={|e: SubmitEvent| e.prevent_default()}>
                 <label>{ self.t(tr::COUNTRY) }{ self.view_countries(ctx) }</label>
+                <label>{ self.t(tr::CURRENCY) }{ self.view_currencies(ctx) }</label>
                 <label>{ self.t(tr::LANGUAGE) }
                     <select onchange={link.callback(|e: Event| Msg::Lang(e.target_unchecked_into::<HtmlSelectElement>().value()))}>
                         { for tr::LANGS.iter().zip(["Русский", "English", "Українська"]).map(|(l, n)| html! { <option value={*l} selected={*l == self.settings.lang}>{ n }</option> }) }

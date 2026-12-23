@@ -156,3 +156,7 @@ form .notice { margin: 0; }
 .photo input { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; opacity: 0; }
 .photo label:focus-within { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 4px; }
 .by-hand { padding: 0; margin-top: 4px; }
+.sum { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sum select { width: auto; flex: none; min-height: 44px; background: var(--card); }
+.about { color: var(--muted); font-weight: 500; white-space: nowrap; }
+.offers b .about { display: block; font-size: 14px; text-align: right; }

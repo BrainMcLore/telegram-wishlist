@@ -78,11 +78,12 @@ pub async fn offers(query: &str, country: &Country, key: &str) -> Result<Vec<Off
         .collect())
 }
 
-/// Units per one euro, European Central Bank.
+/// Units per one euro.
 pub async fn rates() -> BTreeMap<String, f64> {
-    let text = send("https://api.frankfurter.dev/v1/latest?base=EUR", &[], None).await.unwrap_or_default();
-    let reply: Value = serde_json::from_str(&text).unwrap_or_default();
-    serde_json::from_value(reply["rates"].clone()).unwrap_or_default()
+    let url = format!("https://api.frankfurter.dev/v2/rates?base=EUR&quotes={}", crate::money::CURRENCIES[1..].join(","));
+    let text = send(&url, &[], None).await.unwrap_or_default();
+    let reply: Vec<Value> = serde_json::from_str(&text).unwrap_or_default();
+    reply.iter().filter_map(|r| Some((r["quote"].as_str()?.to_string(), r["rate"].as_f64()?))).collect()
 }
 
 pub async fn sleep(ms: i32) {

@@ -4,6 +4,9 @@ use std::collections::BTreeMap;
 
 pub const CURRENCIES: [&str; 6] = ["EUR", "PLN", "UAH", "USD", "GBP", "CZK"];
 
+/// Currencies the user can count everything in.
+pub const MAIN: [&str; 4] = ["PLN", "USD", "UAH", "EUR"];
+
 pub fn symbol(code: &str) -> &str {
     match code {
         "EUR" => "€",
@@ -74,20 +77,27 @@ pub fn format(amount: f64, code: &str) -> String {
     format!("{out}\u{a0}{}", symbol(code))
 }
 
-/// Sums prices in `target`. Currencies without a rate are kept separate.
 /// `rates` holds units per one euro.
+pub fn convert(amount: f64, from: &str, to: &str, rates: &BTreeMap<String, f64>) -> Option<f64> {
+    let rate = |c: &str| if c == "EUR" { Some(1.0) } else { rates.get(c).copied().filter(|r| *r > 0.0) };
+    if from == to { Some(amount) } else { Some(amount / rate(from)? * rate(to)?) }
+}
+
+/// "≈ 258 €" for a price in another currency.
+pub fn about(amount: f64, from: &str, to: &str, rates: &BTreeMap<String, f64>) -> Option<String> {
+    let value = convert(amount, from, to, rates).filter(|_| from != to)?;
+    Some(format!("≈\u{a0}{}", format(if value < 100.0 { value } else { value.round() }, to)))
+}
+
+/// Sums prices in `target`. Currencies without a rate are kept separate.
 pub fn total<'a>(
     prices: impl Iterator<Item = (f64, &'a str)>,
     target: &str,
     rates: &BTreeMap<String, f64>,
 ) -> String {
-    let rate = |c: &str| if c == "EUR" { Some(1.0) } else { rates.get(c).copied() };
     let mut sums = BTreeMap::<String, f64>::new();
     for (amount, code) in prices {
-        let (amount, code) = match (rate(code), rate(target)) {
-            (Some(from), Some(to)) if code != target => (amount / from * to, target),
-            _ => (amount, code),
-        };
+        let (amount, code) = convert(amount, code, target, rates).map_or((amount, code), |a| (a, target));
         *sums.entry(code.into()).or_default() += amount;
     }
     let main = sums.remove(target).unwrap_or(0.0);
@@ -120,6 +130,16 @@ mod tests {
             assert_eq!(parse_price(text), Some((amount, code)), "{text}");
         }
         assert_eq!(parse_price("brak"), None);
+    }
+
+    #[test]
+    fn shows_the_price_in_the_main_currency() {
+        let rates = BTreeMap::from([("PLN".to_string(), 4.0), ("UAH".to_string(), 48.0)]);
+        assert_eq!(about(1099.0, "PLN", "EUR", &rates).as_deref(), Some("≈\u{a0}275\u{a0}€"));
+        assert_eq!(about(10.0, "PLN", "EUR", &rates).as_deref(), Some("≈\u{a0}2,50\u{a0}€"));
+        assert_eq!(about(4.0, "PLN", "UAH", &rates).as_deref(), Some("≈\u{a0}48\u{a0}₴"));
+        assert_eq!(about(5.0, "EUR", "EUR", &rates), None);
+        assert_eq!(about(5.0, "USD", "EUR", &rates), None);
     }
 
     #[test]
