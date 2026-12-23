@@ -18,6 +18,15 @@ if (Test-Path dist) { Remove-Item dist -Recurse -Force }
 wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section --out-dir dist target\wasm32-unknown-unknown\release\telegram_wishlist.wasm
 if ($LASTEXITCODE) { throw 'wasm-bindgen failed: cargo install wasm-bindgen-cli --version =0.2.130 --locked' }
 Copy-Item web\* dist
+# Files are cached for 10 minutes: a version in every address keeps old and new parts from mixing.
+$all = (Get-ChildItem dist -File | Sort-Object Name | Get-FileHash).Hash -join ''
+$bytes = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($all))
+$version = [BitConverter]::ToString($bytes, 0, 5).Replace('-', '').ToLower()
+foreach ($file in 'dist\index.html', 'dist\boot.js') {
+    $path = Join-Path $PSScriptRoot $file
+    $text = [IO.File]::ReadAllText($path) -replace '(style\.css|boot\.js|telegram_wishlist\.js|telegram_wishlist_bg\.wasm)', "`$1?v=$version"
+    [IO.File]::WriteAllText($path, $text)
+}
 New-Item dist\.nojekyll -ItemType File | Out-Null
 Get-ChildItem dist -Force | Format-Table Name, Length
 
