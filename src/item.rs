@@ -42,12 +42,48 @@ pub fn safe_url(s: &str, max: usize) -> String {
     if web && s.len() <= max && !s.contains(|c: char| c.is_whitespace() || c == '{') { s.into() } else { String::new() }
 }
 
+const PHOTO: &str = "data:image/jpeg;base64,";
+/// Longest photo the user can attach, as a data URL.
+pub const MAX_PHOTO: usize = 11_000;
+/// CloudStorage takes 4096 characters per value.
+const CHUNK: usize = 4_000;
+
+/// A web address or a small photo made by this app.
+fn safe_image(s: &str) -> String {
+    let base64 = |b: &str| b.bytes().all(|c| c.is_ascii_alphanumeric() || b"+/=".contains(&c));
+    match s.strip_prefix(PHOTO) {
+        Some(data) if s.len() <= MAX_PHOTO && base64(data) => s.into(),
+        _ => safe_url(s, 600),
+    }
+}
+
 impl Item {
+    pub fn has_photo(&self) -> bool {
+        self.image.starts_with(PHOTO)
+    }
+
+    /// Splits off a photo that does not fit into one stored value.
+    pub fn pack(&self) -> (Self, Vec<String>) {
+        if !self.has_photo() {
+            return (self.clone(), Vec::new());
+        }
+        let parts: Vec<String> = self.image.as_bytes().chunks(CHUNK).map(|c| String::from_utf8_lossy(c).into()).collect();
+        (Self { image: format!("photo:{}", parts.len()), ..self.clone() }, parts)
+    }
+
+    pub fn unpack<'a>(mut self, part: impl Fn(&str) -> Option<&'a String>) -> Self {
+        if let Some(n) = self.image.strip_prefix("photo:").and_then(|n| n.parse::<usize>().ok()) {
+            let parts: Option<Vec<&str>> = (0..n.min(9)).map(|i| part(&photo_key(self.id, i)).map(String::as_str)).collect();
+            self.image = parts.unwrap_or_default().concat();
+        }
+        self.clean()
+    }
+
     pub fn clean(mut self) -> Self {
         self.title = cut(&self.title, 200);
         self.note = cut(&self.note, 400);
         self.url = safe_url(&self.url, 1200);
-        self.image = safe_url(&self.image, 600);
+        self.image = safe_image(&self.image);
         self.currency = cut(&self.currency, 3).to_uppercase();
         let valid = |p: &f64| p.is_finite() && *p >= 0.0;
         self.price = self.price.filter(valid);
@@ -81,6 +117,10 @@ impl Item {
     pub fn goal_reached(&self) -> bool {
         matches!((self.price, self.goal), (Some(p), Some(g)) if p <= g)
     }
+}
+
+pub fn photo_key(id: u64, part: usize) -> String {
+    format!("p{id}_{part}")
 }
 
 /// Favourites first, then newest.
@@ -117,6 +157,19 @@ mod tests {
             i.record(123456.78 + d as f64, "PLN", 20000 + d);
         }
         assert!(serde_json::to_string(&i).unwrap().chars().count() < 4096);
+    }
+
+    #[test]
+    fn photo_is_split_and_restored() {
+        let i = Item { id: 7, title: "a".into(), image: format!("{PHOTO}{}", "Ab+/".repeat(2500)), ..Default::default() }.clean();
+        let (small, parts) = i.pack();
+        assert_eq!((small.image.as_str(), parts.len()), ("photo:3", 3));
+        assert!(parts.iter().all(|p| p.len() <= 4096));
+        let find = |k: &str| parts.get(k.strip_prefix("p7_")?.parse::<usize>().ok()?);
+        assert_eq!(small.clone().unpack(find), i);
+        assert_eq!(small.unpack(|_| None).image, "");
+        assert_eq!(Item { image: format!("{PHOTO}\" onerror=1"), ..Default::default() }.clean().image, "");
+        assert_eq!(Item { image: "data:image/svg+xml;base64,AAAA".into(), ..Default::default() }.clean().image, "");
     }
 
     #[test]

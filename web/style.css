@@ -150,3 +150,9 @@ form .notice { margin: 0; }
 .offers b { font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .toast { position: fixed; z-index: 3; left: 16px; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; padding: 12px 16px; border-radius: 12px; background: var(--text); color: var(--card); text-align: center; font-size: 15px; }
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+.photo { display: flex; gap: 20px; }
+.photo .text { display: flex; align-items: center; padding: 0; color: var(--text); cursor: pointer; }
+/* Visually hidden, still reachable from the keyboard. */
+.photo input { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; opacity: 0; }
+.photo label:focus-within { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 4px; }
+.by-hand { padding: 0; margin-top: 4px; }

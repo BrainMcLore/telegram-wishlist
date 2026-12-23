@@ -18,6 +18,8 @@ const MAX_UNPACKED: usize = 400_000;
 const MAX_MEMBERS: usize = 50;
 const MAX_ITEMS: usize = 100;
 const MAX_GIFTS: usize = 40;
+/// Relays limit a record to about 128 KB. Photos beyond this are left out.
+const PHOTO_BUDGET: usize = 80_000;
 
 /// A present somebody has promised to buy: (list owner, item id).
 pub type Gift = (String, u64);
@@ -93,13 +95,23 @@ impl Group {
     pub fn event(&self, me: &[u8; 32], record: Option<(&str, &[Item])>, time: u64, random: [u8; 56]) -> Option<Value> {
         let key = self.signer(me)?;
         let author = hex(&key.verifying_key().to_bytes());
+        let mut budget = PHOTO_BUDGET;
         let record = record.map(|(owner, items)| Record {
             name: name(owner),
             items: items
                 .iter()
                 .filter(|i| !i.done)
                 .take(MAX_ITEMS)
-                .map(|i| Item { history: Vec::new(), goal: None, ..i.clone() })
+                .map(|i| {
+                    let mut i = Item { history: Vec::new(), goal: None, ..i.clone() };
+                    if i.has_photo() {
+                        match budget.checked_sub(i.image.len()) {
+                            Some(left) => budget = left,
+                            None => i.image.clear(),
+                        }
+                    }
+                    i
+                })
                 .collect(),
             gifts: self.gifts.clone(),
         });
@@ -214,6 +226,18 @@ mod tests {
         assert!(givers(&seen, &m.my_id(&MAX), &ann, 5).is_empty());
         let left = a.event(&ANN, None, 101, [6; 56]).unwrap();
         assert_eq!(a.members(&[events[0].clone(), left]).len(), 0);
+    }
+
+    #[test]
+    fn many_photos_still_fit_a_relay() {
+        let g = Group::new([7; 16], "g");
+        // Digest output does not compress, like a real photo.
+        let photo = |n: u64| (0..240u64).map(|i| hash(&[&n.to_le_bytes(), &i.to_le_bytes()])).flat_map(|h| h.to_vec()).collect::<Vec<u8>>();
+        let items: Vec<_> = (0..30).map(|n| Item { image: format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(photo(n))), ..wish(n) }).collect();
+        let e = g.event(&ANN, Some(("Аня", &items)), 100, [3; 56]).unwrap();
+        assert!(e.to_string().len() < 128_000);
+        let seen = g.members(&[e]);
+        assert_eq!((seen[0].items.len(), seen[0].items.iter().filter(|i| i.has_photo()).count()), (30, 7));
     }
 
     #[test]

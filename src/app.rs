@@ -1,12 +1,12 @@
 use crate::group::{givers, Group, Member};
 use crate::i18n::{self as tr, Text};
-use crate::item::{safe_url, sort, Item};
+use crate::item::{photo_key, safe_url, sort, Item};
 use crate::net::{self, Fail, Offer};
 use crate::page::{title_from_url, Page};
 use crate::relay::{self, Reply};
 use crate::share::{self, Shared};
 use crate::shops::{self, COUNTRIES};
-use crate::{money, tg};
+use crate::{money, photo, tg};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use wasm_bindgen_futures::spawn_local;
@@ -67,8 +67,11 @@ pub enum Msg {
     Found(u32, Result<Page, Fail>),
     Offers(u32, Result<Vec<Offer>, Fail>),
     Pick(usize),
-    /// Save the search text itself, without a link.
+    /// Fill the form by hand, starting from what was typed.
     Manual,
+    Photo(web_sys::File),
+    PhotoReady(u32, Option<String>),
+    PhotoRemove,
     Set(Field, String),
     Favourite,
     Save,
@@ -207,7 +210,7 @@ impl App {
     }
 
     fn write_item(&self, ctx: &Context<Self>, item: &Item) {
-        self.write(ctx, format!("i{}", item.id), serde_json::to_string(item).unwrap_or_default());
+        self.write(ctx, format!("i{}", item.id), serde_json::to_string(&item.pack().0).unwrap_or_default());
     }
 
     fn write_settings(&self, ctx: &Context<Self>) {
@@ -219,6 +222,8 @@ impl App {
         self.goal = plain(item.goal);
         self.draft = item;
         self.confirm = false;
+        self.turn += 1;
+        self.busy = false;
         self.sheet = Sheet::Form;
     }
 
@@ -330,6 +335,7 @@ impl Component for App {
         match msg {
             Msg::Loaded(Ok(pairs)) => {
                 self.loaded = true;
+                let photos: BTreeMap<String, String> = pairs.iter().filter(|(k, _)| k.starts_with('p')).cloned().collect();
                 for (key, value) in pairs {
                     if key == "s" {
                         if let Ok(s) = serde_json::from_str::<Settings>(&value) {
@@ -344,7 +350,7 @@ impl Component for App {
                         self.groups.extend(serde_json::from_str::<Group>(&value));
                     } else if key.strip_prefix('i').is_some_and(|k| k.parse::<u64>().is_ok()) {
                         if let Ok(item) = serde_json::from_str::<Item>(&value) {
-                            self.items.push(item.clean());
+                            self.items.push(item.unpack(|k| photos.get(k)));
                         }
                     }
                 }
@@ -462,8 +468,27 @@ impl Component for App {
             }
             Msg::Manual => {
                 self.notice = None;
-                self.open_form(Item { title: self.asked.clone(), ..self.new_item() });
+                let text = self.query.trim();
+                let url = text.split_whitespace().map(|w| safe_url(w, 1200)).find(|u| !u.is_empty()).unwrap_or_default();
+                let title = if url.is_empty() { text.into() } else { title_from_url(&url).unwrap_or_default() };
+                self.open_form(Item { title, url, ..self.new_item() });
             }
+            Msg::Photo(file) => {
+                self.busy = true;
+                let turn = self.turn;
+                ctx.link().send_future(async move { Msg::PhotoReady(turn, photo::shrink(file).await) });
+            }
+            Msg::PhotoReady(turn, image) => {
+                if turn != self.turn {
+                    return false;
+                }
+                self.busy = false;
+                match image {
+                    Some(i) => self.draft.image = i,
+                    None => self.say(ctx, self.t(tr::PHOTO_FAILED).into()),
+                }
+            }
+            Msg::PhotoRemove => self.draft.image.clear(),
             Msg::Set(field, v) => match field {
                 Field::Title => self.draft.title = v,
                 Field::Url => self.draft.url = v,
@@ -474,7 +499,7 @@ impl Component for App {
             },
             Msg::Favourite => self.draft.favourite = !self.draft.favourite,
             Msg::Save => {
-                if self.draft.title.trim().is_empty() || !self.loaded {
+                if self.draft.title.trim().is_empty() || !self.loaded || self.busy {
                     return false;
                 }
                 tg::tap();
@@ -494,6 +519,9 @@ impl Component for App {
                     item.id = now() as u64;
                 }
                 let item = item.clean();
+                for (n, part) in item.pack().1.into_iter().enumerate() {
+                    self.write(ctx, photo_key(item.id, n), part);
+                }
                 self.write_item(ctx, &item);
                 self.items.retain(|i| i.id != item.id);
                 self.tab = if item.done { Tab::Done } else { Tab::Want };
@@ -508,11 +536,15 @@ impl Component for App {
                     return true;
                 }
                 let id = self.draft.id;
+                let photos = self.items.iter().find(|i| i.id == id).map_or(0, |i| i.pack().1.len());
                 self.items.retain(|i| i.id != id);
                 self.sheet = Sheet::Closed;
                 self.touch(ctx);
                 let link = ctx.link().clone();
                 spawn_local(async move {
+                    for n in 0..photos {
+                        let _ = tg::remove(photo_key(id, n)).await;
+                    }
                     if tg::remove(format!("i{id}")).await.is_err() {
                         link.send_message(Msg::Toast(tr::SAVE_FAILED));
                     }
@@ -1030,6 +1062,7 @@ impl App {
                     oninput={link.callback(|e: InputEvent| Msg::Query(e.target_unchecked_into::<HtmlInputElement>().value()))} />
                 <button class="primary" disabled={self.busy || self.query.trim().is_empty()}>{ self.t(tr::FIND) }</button>
             </form>
+            <button class="text by-hand" onclick={link.callback(|_| Msg::Manual)}>{ self.t(tr::MANUAL) }</button>
             if self.busy { <p class="wait" role="status">{ self.t(tr::SEARCHING) }</p> }
             if let Some(n) = self.notice { <p class="notice" role="status">{ self.t(n) }</p> }
             if !self.offers.is_empty() {
@@ -1049,7 +1082,6 @@ impl App {
                     <button onclick={link.callback(move |_| Msg::Open(url.clone()))}>{ name }</button>
                 })}</div>
                 <p class="hint">{ self.t(tr::SHOPS_HINT) }</p>
-                <button class="text" onclick={link.callback(|_| Msg::Manual)}>{ format!("{}: {}", self.t(tr::SAVE), self.asked) }</button>
             }
             </>
         }
@@ -1067,6 +1099,17 @@ impl App {
                     { picture(&self.draft.image, &self.draft.title) }
                     <label class="grow">{ self.t(tr::NAME) }<input type="text" maxlength="200" value={self.draft.title.clone()} oninput={text(|v| Msg::Set(Field::Title, v))} /></label>
                 </div>
+                <div class="photo">
+                    <label class="text">{ self.t(if self.draft.image.is_empty() { tr::PHOTO } else { tr::PHOTO_CHANGE }) }
+                        <input type="file" accept="image/*" onchange={link.batch_callback(|e: Event| {
+                            let input: HtmlInputElement = e.target_unchecked_into();
+                            let file = input.files().and_then(|f| f.get(0));
+                            input.set_value(""); // the same file can be chosen again
+                            file.map(Msg::Photo)
+                        })} />
+                    </label>
+                    if !self.draft.image.is_empty() { <button type="button" class="text" onclick={link.callback(|_| Msg::PhotoRemove)}>{ self.t(tr::PHOTO_REMOVE) }</button> }
+                </div>
                 <div class="pair">
                     <label class="grow">{ self.t(tr::PRICE) }<input type="text" inputmode="decimal" value={self.price.clone()} oninput={text(|v| Msg::Set(Field::Price, v))} /></label>
                     <select aria-label={self.t(tr::PRICE)} onchange={link.callback(|e: Event| Msg::Set(Field::Currency, e.target_unchecked_into::<HtmlSelectElement>().value()))}>
@@ -1081,7 +1124,7 @@ impl App {
                 <button type="button" class="star" aria-pressed={self.draft.favourite.to_string()} onclick={link.callback(|_| Msg::Favourite)}>
                     { heart() }{ self.t(tr::FAVOURITE) }
                 </button>
-                <button class="primary" disabled={self.draft.title.trim().is_empty()}>{ self.t(tr::SAVE) }</button>
+                <button class="primary" disabled={self.draft.title.trim().is_empty() || self.busy}>{ self.t(tr::SAVE) }</button>
                 if self.draft.id != 0 {
                     <button type="button" class="text danger" onclick={link.callback(|_| Msg::Delete)}>{ self.t(if self.confirm { tr::DELETE_SURE } else { tr::DELETE }) }</button>
                 }

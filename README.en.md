@@ -23,6 +23,7 @@ A Telegram Mini App: save wishes, find prices and keep a shared wishlist with yo
 ## 🎁 Features
 
 - Paste a product link and the name, photo and price fill in.
+- Or fill it in by hand: your own link, price and a photo from the gallery.
 - Search by name in shops of Poland, France, Portugal, Spain, Germany and Ukraine.
 - Target price and history: see how far the price fell and when to buy.
 - One total at the ECB rate. The ECB does not publish the hryvnia, so it is counted separately.
