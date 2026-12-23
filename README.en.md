@@ -60,11 +60,10 @@ Reservations are hidden in the interface, not protected: a technical person coul
 <summary><b>Set the button and descriptions with one command</b></summary>
 
 ```powershell
-$env:WISHLIST_BOT_TOKEN = Read-Host "Token"
 cargo run --release -p setup
 ```
 
-A small Rust program sets the menu button and descriptions in three languages. The token is read from an environment variable and is never stored or printed. **Configure Mini App** still has to be done by hand.
+A small Rust program asks for the token and sets the photo, menu button and descriptions in three languages. The token goes only to Telegram and is never stored or printed. **Configure Mini App** still has to be done by hand.
 
 </details>
 
