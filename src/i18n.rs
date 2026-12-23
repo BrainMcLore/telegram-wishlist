@@ -79,9 +79,9 @@ pub const COUNTRY_NAMES: [Text; 6] = [
 pub const LANGUAGE: Text = ["Язык", "Language", "Мова"];
 pub const KEY: Text = ["Ключ Serper для поиска цен", "Serper key for price search", "Ключ Serper для пошуку цін"];
 pub const KEY_HINT: Text = [
-    "С ключом цены из Google Shopping видны прямо здесь. Ключ хранится в твоём облаке Telegram и отправляется только в Serper.",
-    "With a key, Google Shopping prices appear right here. It is stored in your Telegram cloud and sent only to Serper.",
-    "З ключем ціни з Google Shopping видно просто тут. Ключ зберігається у твоїй хмарі Telegram і надсилається лише до Serper.",
+    "С ключом цены из Google Shopping видны прямо здесь. Ключ хранится в твоём облаке Telegram и уходит только в Serper, а участникам «Вместе», если ты сам включишь.",
+    "With a key, Google Shopping prices appear right here. It is stored in your Telegram cloud and sent only to Serper, and to members of Together if you turn that on.",
+    "З ключем ціни з Google Shopping видно просто тут. Ключ зберігається у твоїй хмарі Telegram і надсилається лише до Serper, а учасникам «Разом», якщо ти сам увімкнеш.",
 ];
 pub const GET_KEY: Text = ["Получить ключ", "Get a key", "Отримати ключ"];
 pub const PRIVACY: Text = [
@@ -140,3 +140,15 @@ pub const GROUP_ADD: Text = ["Создать или вступить", "Create o
 pub const PASTE_INVITE: Text = ["Есть приглашение? Вставь его сюда", "Have an invite? Paste it here", "Маєш запрошення? Встав його сюди"];
 pub const OR_NEW: Text = ["Или создай новый список", "Or create a new list", "Або створи новий список"];
 pub const BAD_INVITE: Text = ["Это не похоже на приглашение, скопируй сообщение целиком", "This is not an invite, copy the whole message", "Це не схоже на запрошення, скопіюй повідомлення повністю"];
+pub const NO_FREE_RESULTS: Text = ["В IKEA и Steam такого нет, выбери магазин ниже", "Not found at IKEA or Steam, choose a shop below", "В IKEA та Steam такого немає, обери магазин нижче"];
+pub const FREE_SEARCH: Text = ["Сейчас цены ищутся в IKEA и Steam. Остальные магазины подключаются один раз бесплатным ключом", "Prices now come from IKEA and Steam. A free key adds the other shops, once and for all", "Зараз ціни шукаються в IKEA та Steam. Решта магазинів підключається один раз безкоштовним ключем"];
+pub const CONNECT: Text = ["Подключить", "Connect", "Підключити"];
+pub const NOT_A_KEY: Text = ["Это не ключ Serper, скопируй его целиком", "This is not a Serper key, copy all of it", "Це не ключ Serper, скопіюй його повністю"];
+pub const KEY_WORKS: Text = ["Ключ работает, ищу во всех магазинах", "The key works, searching all shops", "Ключ працює, шукаю в усіх магазинах"];
+pub const KEY_SHARED: Text = ["Ничего настраивать не нужно, ключом поделились с тобой в списке «Вместе»", "Nothing to set up, a key is shared with you in Together", "Нічого налаштовувати не треба, ключем поділилися з тобою у списку «Разом»"];
+pub const SHARE_KEY: Text = ["Поделиться ключом с участниками «Вместе»", "Share the key with members of Together", "Поділитися ключем з учасниками «Разом»"];
+pub const KEY_STEPS: [Text; 3] = [
+    ["Нажми «Получить ключ» и зарегистрируйся", "Press Get a key and sign up", "Натисни «Отримати ключ» і зареєструйся"],
+    ["Скопируй ключ в разделе API Keys", "Copy the key from API Keys", "Скопіюй ключ у розділі API Keys"],
+    ["Вставь его сюда или прямо в поиск", "Paste it here or right into the search field", "Встав його сюди або просто в пошук"],
+];

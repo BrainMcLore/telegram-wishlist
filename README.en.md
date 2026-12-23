@@ -33,7 +33,8 @@ A Telegram Mini App: save wishes, find prices and keep a shared wishlist with yo
 ## 🏷️ Where prices come from
 
 - **By link.** [Jina Reader](https://jina.ai/reader/) reads the page. Checked with x-kom, IKEA (Poland, France, Portugal) and Steam.
-- **By name.** With a free [Serper](https://serper.dev) key, Google Shopping prices show up in the app. Enter the key in settings.
+- **By name, no setup.** IKEA (except Ukraine) and Steam prices show up right away.
+- **By name in all shops.** Needs a free [Serper](https://serper.dev) key once: paste it in settings or right into the search field. You can share the key with members of Together, so they have nothing to set up.
 - **Without a key.** Buttons open shop searches, and you copy the product link back.
 
 **🇵🇱** Ceneo, Allegro, Amazon.pl, x-kom, Media Expert, RTV Euro AGD, Empik  
@@ -72,7 +73,7 @@ A small Rust program asks for the token and sets the photo, menu button and desc
 - Wishes and the Serper key are kept in your Telegram cloud (CloudStorage), or on the device in a regular browser.
 - Shared wishlists sync through public [Nostr](https://nostr.com) relays. Records are encrypted (XChaCha20-Poly1305) and only the invite holds the key. Relays see the IP address and record size. They do not promise to keep records, so the app saves yours again on every start.
 - Anyone with the invite can join the shared wishlist.
-- Jina Reader receives product addresses, Serper receives searches if a key is set.
+- Jina Reader receives product addresses, IKEA and Steam receive searches, and so does Serper if a key is set.
 - No server means no background alerts: prices update with the **Update prices** button.
 
 ## ⚙️ Source code

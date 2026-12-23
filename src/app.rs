@@ -1,9 +1,10 @@
 use crate::group::{givers, Group, Member};
 use crate::i18n::{self as tr, Text};
 use crate::item::{photo_key, safe_url, sort, Item};
-use crate::net::{self, Fail, Offer};
+use crate::net::{self, Fail};
 use crate::page::{title_from_url, Page};
 use crate::relay::{self, Reply};
+use crate::search::{is_key, Offer};
 use crate::share::{self, Shared};
 use crate::shops::{self, COUNTRIES};
 use crate::{money, photo, tg};
@@ -27,6 +28,8 @@ struct Settings {
     /// Empty until chosen: then it follows the country.
     currency: String,
     key: String,
+    /// Let the members of shared wishlists search with our key.
+    share_key: bool,
     /// Shown to the members of groups.
     name: String,
 }
@@ -86,6 +89,8 @@ pub enum Msg {
     Currency(String),
     Lang(String),
     Key(String),
+    KeyChecked(Result<(), Fail>),
+    ShareKey,
     Share,
     NewGroup,
     GroupName(String),
@@ -121,6 +126,8 @@ pub struct App {
     turn: u32,
     notice: Option<Text>,
     offers: Vec<Offer>,
+    /// Shops that have not answered yet.
+    pending: usize,
     draft: Item,
     price: String,
     goal: String,
@@ -192,6 +199,12 @@ impl App {
 
     fn country(&self) -> &'static shops::Country {
         shops::country(&self.settings.country)
+    }
+
+    /// Our own key or the one a member of a shared wishlist lets us use.
+    fn key(&self) -> &str {
+        let shared = || self.members.values().flatten().map(|m| m.key.as_str()).find(|k| !k.is_empty());
+        if self.settings.key.is_empty() { shared().unwrap_or_default() } else { &self.settings.key }
     }
 
     fn currency(&self) -> &str {
@@ -268,7 +281,7 @@ impl App {
         let Some(me) = self.me.filter(|_| self.loaded) else { return };
         let event = if publish {
             self.stamp = (self.stamp + 1).max((now() / 1000.0) as u64);
-            let record = (!leaving).then_some((self.settings.name.as_str(), &self.items[..]));
+            let record = (!leaving).then_some((self.settings.name.as_str(), &self.items[..], if self.settings.share_key { self.settings.key.as_str() } else { "" }));
             group.event(&me, record, self.stamp, relay::random())
         } else {
             None
@@ -321,7 +334,7 @@ impl Component for App {
         ctx.link().send_future(async { Msg::Rates(net::rates().await) });
         let lang = tr::LANGS[tr::index(&tg::language())].to_string();
         Self {
-            settings: Settings { lang, country: "PL".into(), currency: String::new(), key: String::new(), name: tg::first_name() },
+            settings: Settings { lang, country: "PL".into(), currency: String::new(), key: String::new(), share_key: false, name: tg::first_name() },
             items: Vec::new(),
             loaded: false,
             rates: BTreeMap::new(),
@@ -333,6 +346,7 @@ impl Component for App {
             turn: 0,
             notice: None,
             offers: Vec::new(),
+            pending: 0,
             draft: Item::default(),
             price: String::new(),
             goal: String::new(),
@@ -428,6 +442,11 @@ impl Component for App {
                 if q.is_empty() {
                     return false;
                 }
+                if is_key(&q) {
+                    self.query.clear();
+                    ctx.link().send_message(Msg::Key(q));
+                    return true;
+                }
                 tg::tap();
                 self.turn += 1;
                 self.notice = None;
@@ -442,10 +461,18 @@ impl Component for App {
                     ctx.link().send_future(async move { Msg::Found(turn, net::page(&url).await) });
                 } else {
                     self.asked = q.clone();
-                    if !self.settings.key.is_empty() {
-                        self.busy = true;
-                        let (country, key) = (self.country(), self.settings.key.clone());
-                        ctx.link().send_future(async move { Msg::Offers(turn, net::offers(&q, country, &key).await) });
+                    self.busy = true;
+                    self.pending = 1;
+                    let (country, key, query) = (self.country(), self.key().to_string(), q.clone());
+                    ctx.link().send_future(async move { Msg::Offers(turn, net::steam(&query, country).await) });
+                    if net::has_ikea(country) {
+                        self.pending += 1;
+                        let query = q.clone();
+                        ctx.link().send_future(async move { Msg::Offers(turn, net::ikea(&query, country).await) });
+                    }
+                    if !key.is_empty() {
+                        self.pending += 1;
+                        ctx.link().send_future(async move { Msg::Offers(turn, net::google(&q, country, &key).await) });
                     }
                 }
             }
@@ -473,14 +500,16 @@ impl Component for App {
                 self.open_form(item);
             }
             Msg::Offers(turn, reply) if turn == self.turn => {
-                self.busy = false;
+                self.pending = self.pending.saturating_sub(1);
+                self.busy = self.pending > 0;
                 match reply {
-                    Ok(list) => {
-                        self.notice = list.is_empty().then_some(tr::NO_RESULTS);
-                        self.offers = list;
-                    }
-                    Err(Fail::Key) => self.notice = Some(tr::BAD_KEY),
-                    Err(Fail::Network) => self.notice = Some(tr::NO_NET),
+                    Ok(list) => self.offers.extend(list),
+                    // Only Google asks for a key. Another shop being down is not worth a message.
+                    Err(Fail::Key) if !self.key().is_empty() => self.notice = Some(tr::BAD_KEY),
+                    Err(_) => {}
+                }
+                if !self.busy && self.offers.is_empty() && self.notice.is_none() {
+                    self.notice = Some(if self.key().is_empty() { tr::NO_FREE_RESULTS } else { tr::NO_RESULTS });
                 }
             }
             Msg::Found(..) | Msg::Offers(..) => return false,
@@ -635,8 +664,31 @@ impl Component for App {
                 self.write_settings(ctx);
             }
             Msg::Key(k) => {
-                self.settings.key = k.trim().chars().take(100).collect();
+                let k = k.trim();
+                if !k.is_empty() && !is_key(k) {
+                    self.say(ctx, self.t(tr::NOT_A_KEY).into());
+                    return true;
+                }
+                self.settings.key = k.into();
                 self.write_settings(ctx);
+                self.touch(ctx);
+                if !k.is_empty() {
+                    let (key, country) = (k.to_string(), self.country());
+                    ctx.link().send_future(async move { Msg::KeyChecked(net::google("lego", country, &key).await.map(drop)) });
+                }
+            }
+            Msg::KeyChecked(reply) => {
+                let text = match reply {
+                    Ok(()) => tr::KEY_WORKS,
+                    Err(Fail::Key) => tr::BAD_KEY,
+                    Err(Fail::Network) => tr::NO_NET,
+                };
+                self.say(ctx, self.t(text).into());
+            }
+            Msg::ShareKey => {
+                self.settings.share_key = !self.settings.share_key;
+                self.write_settings(ctx);
+                self.touch(ctx);
             }
             Msg::Share => {
                 let link = format!("{}#w={}", page_address(), share::encode(&self.settings.name, &self.items));
@@ -951,7 +1003,7 @@ impl App {
         let me = self.me.map(|m| group.my_id(&m)).unwrap_or_default();
         let members = self.members.get(&group.topic());
         // Our own list comes from this device: it is always the newest. It goes last.
-        let mine = Member { id: me.clone(), name: self.settings.name.clone(), items: self.items.iter().filter(|i| !i.done).cloned().collect(), gifts: Vec::new() };
+        let mine = Member { id: me.clone(), name: self.settings.name.clone(), items: self.items.iter().filter(|i| !i.done).cloned().collect(), gifts: Vec::new(), key: String::new() };
         let people: Vec<&Member> = members.into_iter().flatten().filter(|m| m.id != me).chain([&mine]).collect();
         // Everybody sees the same colours: they follow the ids, not the order on screen.
         let mut ids: Vec<&str> = people.iter().map(|m| m.id.as_str()).collect();
@@ -1121,6 +1173,9 @@ impl App {
                     </button></li>
                 })}</ul>
             }
+            if self.key().is_empty() {
+                <div class="more"><p>{ self.t(tr::FREE_SEARCH) }</p><button class="text" onclick={link.callback(|_| Msg::OpenSettings)}>{ self.t(tr::CONNECT) }</button></div>
+            }
             <div class="row"><h3>{ self.t(tr::SHOPS) }</h3>{ self.view_countries(ctx) }</div>
             if self.asked.is_empty() {
                 <p class="hint">{ self.t(tr::SHOPS_HINT) }</p>
@@ -1193,8 +1248,17 @@ impl App {
                 <label>{ self.t(tr::KEY) }
                     <input type="password" autocomplete="off" value={self.settings.key.clone()} onchange={link.callback(|e: Event| Msg::Key(e.target_unchecked_into::<HtmlInputElement>().value()))} />
                 </label>
+                if !self.settings.key.is_empty() {
+                    <button type="button" class="check" role="switch" aria-checked={self.settings.share_key.to_string()} onclick={link.callback(|_| Msg::ShareKey)}>
+                        <span class="knob"></span>{ self.t(tr::SHARE_KEY) }
+                    </button>
+                } else if !self.key().is_empty() {
+                    <p class="notice">{ self.t(tr::KEY_SHARED) }</p>
+                } else {
+                    <ol class="hint">{ for tr::KEY_STEPS.iter().map(|s| html! { <li>{ self.t(*s) }</li> }) }</ol>
+                    <button type="button" class="text" onclick={link.callback(|_| Msg::Open("https://serper.dev/signup".into()))}>{ self.t(tr::GET_KEY) }</button>
+                }
                 <p class="hint">{ self.t(tr::KEY_HINT) }</p>
-                <button type="button" class="text" onclick={link.callback(|_| Msg::Open("https://serper.dev".into()))}>{ self.t(tr::GET_KEY) }</button>
                 <p class="hint">{ self.t(tr::PRIVACY) }</p>
             </form>
         }

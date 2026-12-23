@@ -6,6 +6,7 @@ pub mod i18n;
 pub mod item;
 pub mod money;
 pub mod page;
+pub mod search;
 pub mod share;
 pub mod shops;
 

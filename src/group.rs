@@ -101,12 +101,13 @@ impl Group {
     }
 
     /// `None` as the record means "I left the group". `random` must be fresh every time.
-    pub fn event(&self, me: &[u8; 32], record: Option<(&str, &[Item])>, time: u64, random: [u8; 56]) -> Option<Value> {
+    pub fn event(&self, me: &[u8; 32], record: Option<(&str, &[Item], &str)>, time: u64, random: [u8; 56]) -> Option<Value> {
         let key = self.signer(me)?;
         let author = hex(&key.verifying_key().to_bytes());
         let mut budget = PHOTO_BUDGET;
-        let record = record.map(|(owner, items)| Record {
+        let record = record.map(|(owner, items, key)| Record {
             name: name(owner),
+            key: key.into(),
             items: items
                 .iter()
                 .filter(|i| !i.done)
@@ -161,7 +162,7 @@ impl Group {
                 let r = record?;
                 let mut items: Vec<Item> = r.items.into_iter().take(MAX_ITEMS).map(Item::clean).collect();
                 crate::item::sort(&mut items);
-                Some(Member { id: id.into(), name: name(&r.name), items, gifts: r.gifts.into_iter().take(MAX_GIFTS).collect() })
+                Some(Member { id: id.into(), name: name(&r.name), items, gifts: r.gifts.into_iter().take(MAX_GIFTS).collect(), key: Some(r.key).filter(|k| crate::search::is_key(k)).unwrap_or_default() })
             })
             .take(MAX_MEMBERS)
             .collect();
@@ -176,6 +177,8 @@ struct Record {
     name: String,
     #[serde(rename = "l")]
     items: Vec<Item>,
+    #[serde(rename = "k", default, skip_serializing_if = "String::is_empty")]
+    key: String,
     #[serde(rename = "r", default)]
     gifts: Vec<Gift>,
 }
@@ -186,6 +189,8 @@ pub struct Member {
     pub name: String,
     pub items: Vec<Item>,
     pub gifts: Vec<Gift>,
+    /// Price search key this member shares with the others.
+    pub key: String,
 }
 
 /// Names of everyone except `me` who promised to buy this item.
@@ -239,13 +244,14 @@ mod tests {
         m.toggle((ann.clone(), 5));
         let done = Item { done: true, ..wish(6) };
         let events = [
-            a.event(&ANN, Some(("Аня", &[wish(5), done])), 100, [3; 56]).unwrap(),
-            a.event(&ANN, Some(("старое", &[])), 50, [4; 56]).unwrap(),
-            m.event(&MAX, Some(("Макс", &[])), 100, [5; 56]).unwrap(),
+            a.event(&ANN, Some(("Аня", &[wish(5), done], &"a1".repeat(20))), 100, [3; 56]).unwrap(),
+            a.event(&ANN, Some(("старое", &[], "")), 50, [4; 56]).unwrap(),
+            m.event(&MAX, Some(("Макс", &[], "")), 100, [5; 56]).unwrap(),
         ];
         let seen = a.members(&events);
         assert_eq!(seen.iter().map(|m| (m.name.as_str(), m.items.len())).collect::<Vec<_>>(), [("Аня", 1), ("Макс", 0)]);
         assert_eq!(seen[0].items[0].goal, None);
+        assert_eq!((seen[0].key.len(), seen[1].key.len()), (40, 0));
         assert_eq!(givers(&seen, &ann, &ann, 5), ["Макс"]);
         assert!(givers(&seen, &m.my_id(&MAX), &ann, 5).is_empty());
         let left = a.event(&ANN, None, 101, [6; 56]).unwrap();
@@ -258,7 +264,7 @@ mod tests {
         // Digest output does not compress, like a real photo.
         let photo = |n: u64| (0..240u64).map(|i| hash(&[&n.to_le_bytes(), &i.to_le_bytes()])).flat_map(|h| h.to_vec()).collect::<Vec<u8>>();
         let items: Vec<_> = (0..30).map(|n| Item { image: format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(photo(n))), ..wish(n) }).collect();
-        let e = g.event(&ANN, Some(("Аня", &items)), 100, [3; 56]).unwrap();
+        let e = g.event(&ANN, Some(("Аня", &items, "")), 100, [3; 56]).unwrap();
         assert!(e.to_string().len() < 128_000);
         let seen = g.members(&[e]);
         assert_eq!((seen[0].items.len(), seen[0].items.iter().filter(|i| i.has_photo()).count()), (30, 7));
@@ -267,7 +273,7 @@ mod tests {
     #[test]
     fn outsiders_and_forgeries_are_ignored() {
         let g = Group::new([7; 16], "g");
-        let mut e = g.event(&ANN, Some(("Аня", &[wish(5)])), 100, [3; 56]).unwrap();
+        let mut e = g.event(&ANN, Some(("Аня", &[wish(5)], "bad key")), 100, [3; 56]).unwrap();
         assert!(!e.to_string().contains("Кофемолка"));
         assert!(Group::new([8; 16], "g").members(&[e.clone()]).is_empty());
         e["pubkey"] = json!(g.my_id(&MAX));

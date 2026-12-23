@@ -1,5 +1,5 @@
-use crate::money::parse_price;
 use crate::page::{self, Page};
+use crate::search::{self, Offer};
 use crate::shops::Country;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -11,16 +11,6 @@ use web_sys::{Request, RequestInit, Response};
 pub enum Fail {
     Network,
     Key,
-}
-
-#[derive(Clone, PartialEq)]
-pub struct Offer {
-    pub title: String,
-    pub shop: String,
-    pub url: String,
-    pub image: String,
-    pub price: f64,
-    pub currency: String,
 }
 
 async fn send(url: &str, headers: &[(&str, &str)], body: Option<String>) -> Result<String, Fail> {
@@ -54,28 +44,28 @@ pub async fn page(url: &str) -> Result<Page, Fail> {
     html.map(|h| page::parse(&h)).map_err(|_| Fail::Network)
 }
 
-/// Google Shopping through Serper, with the user's own key.
-pub async fn offers(query: &str, country: &Country, key: &str) -> Result<Vec<Offer>, Fail> {
+/// Google Shopping through Serper, needs a key.
+pub async fn google(query: &str, country: &Country, key: &str) -> Result<Vec<Offer>, Fail> {
     let body = json!({ "q": query, "gl": country.code.to_lowercase(), "hl": country.language, "num": 20 });
     let headers = [("X-API-KEY", key), ("Content-Type", "application/json")];
     let text = send("https://google.serper.dev/shopping", &headers, Some(body.to_string())).await?;
-    let reply: Value = serde_json::from_str(&text).map_err(|_| Fail::Network)?;
-    let field = |v: &Value, k: &str| v[k].as_str().unwrap_or_default().to_string();
-    let list = reply["shopping"].as_array().cloned().unwrap_or_default();
-    Ok(list
-        .iter()
-        .filter_map(|v| {
-            let (price, currency) = parse_price(v["price"].as_str()?)?;
-            Some(Offer {
-                title: field(v, "title"),
-                shop: field(v, "source"),
-                url: crate::item::safe_url(&field(v, "link"), 1200),
-                image: crate::item::safe_url(&field(v, "imageUrl"), 600),
-                price,
-                currency: currency.unwrap_or(country.currency).into(),
-            })
-        })
-        .collect())
+    search::serper(&text, country.currency).ok_or(Fail::Network)
+}
+
+/// IKEA has no shop in Ukraine.
+pub fn has_ikea(country: &Country) -> bool {
+    country.code != "UA"
+}
+
+pub async fn ikea(query: &str, country: &Country) -> Result<Vec<Offer>, Fail> {
+    let place = country.code.to_lowercase();
+    let url = format!("https://sik.search.blue.cdtapps.com/{place}/{place}/search-result-page?size=12&types=PRODUCT&q={}", crate::shops::encode(query));
+    search::ikea(&send(&url, &[], None).await?, query).ok_or(Fail::Network)
+}
+
+pub async fn steam(query: &str, country: &Country) -> Result<Vec<Offer>, Fail> {
+    let url = format!("https://r.jina.ai/https://store.steampowered.com/api/storesearch/?term={}&cc={}&l=english", crate::shops::encode(query), country.code.to_lowercase());
+    search::steam(&send(&url, &[("X-Return-Format", "text")], None).await?, query).ok_or(Fail::Network)
 }
 
 /// Units per one euro.
